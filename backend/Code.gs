@@ -17,6 +17,7 @@
  *    fungsi tetapkanSemulaKodPasukan() di dalam editor Apps Script ini.
  */
 
+const TAB_DASHBOARD = 'Dashboard_ACD';
 const TAB_SEGERAK = 'eACD_Segerak';
 const TAB_RINGKASAN = 'Ringkasan_Kes';
 const TAB_RUMAH = 'Rekod_Rumah';
@@ -351,6 +352,21 @@ function kemasJadualLaporan_(ss, negeri) {
   tulisJadual_(shR, kRingkasan, bRingkasan);
   tulisJadual_(shH, kRumah, bRumah);
   tulisJadual_(shG, kGejala, bGejala);
+  pastikanDashboard_(ss);
+}
+
+/* Cipta tab Dashboard_ACD berformula secara automatik jika belum wujud pada Google Sheet baharu (tanpa menimpa format sedia ada) */
+function pastikanDashboard_(ss) {
+  if (ss.getSheetByName(TAB_DASHBOARD)) return;
+  const sh = ss.insertSheet(TAB_DASHBOARD, 0);
+  sh.setHiddenGridlines(true);
+  sh.getRange('A1').setValue('DASHBOARD OPERASI LAPANGAN e-ACD MEASLES');
+  sh.getRange('A2').setFormula('="SESI AKTIF: "&COUNTA(Ringkasan_Kes!A2:A)&" LOKALITI   |   PETUGAS AKTIF: "&COUNTUNIQUE(Rekod_Rumah!L2:L)&" ORANG"');
+  sh.getRange('A4:L6').setValues([
+    ['RUMAH DILAWATI', '', 'BERJAYA DIMASUKI', '', 'BERKUNCI / ENGGAN', '', 'KOSONG / TERBIAR', '', 'PENDUDUK DISARING', '', 'INDIVIDU BERGEJALA', ''],
+    ['=SUM(Ringkasan_Kes!I2:I)', '', '=SUM(Ringkasan_Kes!J2:J)', '', '=SUM(Ringkasan_Kes!K2:K)', '', '=SUM(Ringkasan_Kes!L2:L)', '', '=SUM(Rekod_Rumah!H2:H)+SUM(Rekod_Rumah!I2:I)', '', '=SUM(Ringkasan_Kes!M2:M)', ''],
+    ['=COUNTUNIQUE(Rekod_Rumah!C2:C)&" jalan / blok"', '', '="Kadar masuk: "&TEXT(IF(A5=0,0,C5/A5),"0.0%")', '', '="Berkunci: "&COUNTIF(Rekod_Rumah!E2:E,"BERKUNCI")&" | Enggan: "&COUNTIF(Rekod_Rumah!E2:E,"ENGGAN")', '', '=TEXT(IF(A5=0,0,G5/A5),"0.0%")&" daripada lawatan"', '', '="Dewasa: "&SUM(Rekod_Rumah!H2:H)&" | Kanak-kanak: "&SUM(Rekod_Rumah!I2:I)', '', '="Arahan sampel (Ya): "&COUNTIF(Senarai_Bergejala!J2:J,"YA")', '']
+  ]);
 }
 
 function tulisAudit_(ss, minta, gabung) {

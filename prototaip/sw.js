@@ -2,7 +2,7 @@
    Semua aset aplikasi disimpan dalam cache supaya borang tetap dibuka tanpa liputan rangkaian. */
 'use strict';
 
-const CACHE = 'eacd-pwa-v6';
+const CACHE = 'eacd-pwa-v7';
 
 /* Utamakan rangkaian supaya kemas kini aplikasi terus diterima petugas, jatuh balik ke cache apabila luar talian */
 const ASET = [

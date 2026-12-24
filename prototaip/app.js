@@ -217,7 +217,7 @@
           <p><b>${rumah.length}${k.kawasan.every(berjulat) ? ' daripada ' + semua : ''} rumah</b> direkod. ${sakit ? `<b class="awas">${sakit} bergejala</b>` : 'Tiada yang bergejala'}${mmr ? `, ${mmr} kanak-kanak perlu MMR` : ''}.</p>` : '<p>ACD belum bermula.</p>'}</div>
         <button type="button" class="btn${rumah.length ? '' : ' utama'}" id="k-${e(k.id)}" data-a="buka-kes" data-id="${e(k.id)}">${rumah.length ? 'Buka ACD' : 'Mula ACD'}<span class="sr"> ${e(k.lokaliti)}</span></button></li>`;
     };
-    return `${barAwanBelumSambung()}<div class="tajuk belah2"><div><h1>Kes measles didaftar</h1><p>ACD dibuka selepas kes dinotifikasi dan didaftar, untuk kes kanak-kanak dan dewasa.</p></div>${butang('kes-baru', 'Daftar kes', 'btn utama')}</div>
+    return `${barAwanBelumSambung()}<div class="tajuk belah2"><div><h1>Kes measles didaftar</h1><p>ACD dibuka selepas kes dinotifikasi dan didaftar, untuk kes kanak-kanak dan dewasa.</p></div><div class="bawah kiri2">${S.kes.length ? butang('buka-dashboard', 'Live Dashboard', 'btn') : ''}${butang('kes-baru', 'Daftar kes', 'btn utama')}</div></div>
       ${adaLatihan ? `<div class="hasil MMR latihan"><b>Mod latihan (data contoh rekaan)</b><span>Data latihan ini tidak dihantar ke segerak awan pasukan. Kosongkan sebelum memulakan operasi sebenar.</span></div>` : ''}
       ${S.kes.length ? `<ul class="kes">${S.kes.map(kad).join('')}</ul>` : '<p class="kosong">Belum ada kes. Daftar kes pertama untuk membuka ACD, atau gunakan Segerak pasukan di bawah untuk memuatkan kes yang sedang berjalan.</p>'}
       <div class="bawah kiri2"><p class="muted">${tetapanAwan.url ? 'Segerak awan pasukan aktif — ramai petugas boleh mengisi lokaliti yang sama serentak.' : 'Simpanan luar talian aktif dalam pelayar ini.'}</p>${butang('segerak', tetapanAwan.url ? 'Tetapan / Pautan pasukan' : 'Segerak pasukan', 'teks')}${!S.kes.length || adaLatihan ? butang('contoh', 'Muatkan contoh latihan', 'teks') : ''}${S.kes.length ? butang('kosongkan', 'Kosongkan semua', 'teks') : ''}</div>`;
@@ -397,6 +397,222 @@
       <section><h3>Sama untuk semua surat kes ini</h3>${input('klinik', 'Klinik untuk sampel', k.klinik)}${medanSurat(k)}</section>
       <section><h3>Pratonton</h3><p class="awas" data-o="aksara">${notaAksara()}</p><div data-o="surat">${pratonton()}</div>
         <p class="muted">Baris PESAKIT ialah tambahan e-ACD, kerana borang asal tidak menyebut siapa yang perlu diambil sampel. Tandatangan, cop dan penerimaan notis masih dibuat pada kertas.</p></section>`;
+
+  /* ================= LIVE DASHBOARD (telefon & komputer) ================= */
+  const peratus = (a, b) => b > 0 ? Math.round((a / b) * 100) : 0;
+  const lebarPeratus = (a, b) => b > 0 ? Math.max(a > 0 ? 2 : 0, +((a / b) * 100).toFixed(1)) : 0;
+
+  function dashboard(k) {
+    const kesOperasi = S.kes.filter(z => !z.contoh);
+    const senaraiSkop = kesOperasi.length ? kesOperasi : S.kes;
+    const bolehSemua = senaraiSkop.length > 1;
+    const semuaMode = bolehSemua && S.ui.skopDash === 'semua';
+    const kesSasaran = semuaMode ? senaraiSkop : [k];
+
+    const ps = semuaMode ? [] : pasukanSemua(k);
+    const rumah = kesSasaran.flatMap(z => semuaMode ? Object.values(z.rumah).filter(x => x.status) : direkod(z).filter(x => x.status));
+    const kawasanSemua = kesSasaran.flatMap(z => (semuaMode ? z.kawasan : kawasan(z)).map(w => ({ k: z, w })));
+    const penuhJulat = kawasanSemua.length > 0 && kawasanSemua.every(({ w }) => berjulat(w));
+    const sasaranRumah = penuhJulat ? kawasanSemua.reduce((n, { k: z, w }) => n + nomborJalan(z, w).length, 0) : 0;
+
+    const senaraiBaris = B.senarai(rumah, hari());
+    const J = B.jumlah(senaraiBaris);
+    const jumLawat = J.berjaya + J.berkunci + J.kosong;
+    const bilBerkunci = rumah.filter(x => x.status === 'BERKUNCI').length;
+    const bilEnggan = rumah.filter(x => x.status === 'ENGGAN').length;
+    const bilBelum = penuhJulat ? Math.max(0, sasaranRumah - jumLawat) : 0;
+    const penyebutBar = penuhJulat ? Math.max(sasaranRumah, jumLawat) : jumLawat;
+
+    const linelistSemua = kesSasaran.flatMap(z => B.linelist(
+      (semuaMode ? Object.values(z.rumah) : direkod(z)).filter(x => x.status), z, hari()
+    ));
+    const bilDefinisi = linelistSemua.filter(o => o.definisi === 'YA').length;
+    const bilSampelYa = linelistSemua.filter(o => o.g.sampel === 'YA').length;
+    const jumPerluMMR = bilMMR(rumah);
+    const due1 = rumah.filter(x => x.status === 'BERJAYA').flatMap(x => x.anak).filter(a => R.statusMMR(a, hari()) === 'DUE1').length;
+    const belumPastiMMR = Math.max(0, J.kanak - due1 - Object.keys(R.STATUS_MMR).reduce((n, z) => n + J[z], 0));
+
+    /* Aktiviti petugas di lapangan daripada sejarah lawatan */
+    const petaPetugas = new Map();
+    const lawatanTerkini = [];
+    const kiniMs = Date.now();
+    for (const z of kesSasaran) {
+      const rKes = semuaMode ? Object.values(z.rumah) : direkod(z);
+      for (const x of rKes) {
+        if (!x.status) continue;
+        const akhir = x.sejarah?.at(-1);
+        const namaP = akhir?.nama ? akhir.nama + (akhir.jawatan ? ' (' + akhir.jawatan + ')' : '') : (akhir?.jawatan || 'Petugas belum dinamakan');
+        const masaAkhir = akhir?.masa || '';
+        const sedia = petaPetugas.get(namaP) || { nama: namaP, rumah: 0, berjaya: 0, sakit: 0, akhir: '' };
+        sedia.rumah++;
+        if (x.status === 'BERJAYA') sedia.berjaya++;
+        sedia.sakit += R.bergejala(x).length;
+        if (masaAkhir > sedia.akhir) sedia.akhir = masaAkhir;
+        petaPetugas.set(namaP, sedia);
+        lawatanTerkini.push({ k: z, x, akhir: masaAkhir, pegawai: namaP });
+      }
+    }
+    const senaraiPetugas = [...petaPetugas.values()].sort((a, b) => b.rumah - a.rumah || (b.akhir > a.akhir ? 1 : -1));
+    lawatanTerkini.sort((a, b) => (b.akhir > a.akhir ? 1 : b.akhir < a.akhir ? -1 : 0));
+
+    const awanAktif = !!(tetapanAwan.url && tetapanAwan.kod && !tetapanAwan.ralat);
+    const labelLive = awanAktif
+      ? `<span class="pil-live"><span class="denyut" aria-hidden="true"></span>LIVE AWAN${tetapanAwan.akhir ? ' • ' + waktu(new Date(tetapanAwan.akhir)) : ''}</span>`
+      : `<span class="pil-live luar">SIMPANAN PERANTI</span>`;
+
+    const barSegmen = (bil, jum, kelas, label) => bil > 0 ? `<span class="${kelas}" style="width:${lebarPeratus(bil, jum)}%" title="${e(label)}: ${bil}"></span>` : '';
+
+    /* Pecahan jalan / lorong / blok */
+    const barisJalan = kawasanSemua.map(({ k: z, w }) => {
+      const nombor = nomborJalan(z, w);
+      const rJalan = Object.values(z.rumah).filter(x => x.jalan === w.jalan && x.status);
+      const bJ = rJalan.filter(x => x.status === 'BERJAYA').length;
+      const kJ = rJalan.filter(x => x.status === 'BERKUNCI' || x.status === 'ENGGAN').length;
+      const oJ = rJalan.filter(x => x.status === 'KOSONG').length;
+      const belumJ = berjulat(w) ? Math.max(0, nombor.length - rJalan.length) : 0;
+      const jumJ = berjulat(w) ? Math.max(nombor.length, rJalan.length) : rJalan.length;
+      const orangJ = rJalan.filter(x => x.status === 'BERJAYA').reduce((n, x) => n + (R.bilDewasa(x) || 0) + x.anak.filter(a => R.kanak(a, hari())).length, 0);
+      const sakitJ = bilSakit(rJalan), mmrJ = bilMMR(rJalan);
+      return `<li>
+        <div class="jalan-atas">
+          <b>${e(semuaMode ? z.lokaliti + ' — ' + w.jalan : w.jalan)} <span class="muted" style="font-weight:400">(Pasukan ${w.pasukan})</span></b>
+          <span class="angka"><b>${rJalan.length}${berjulat(w) ? '/' + nombor.length : ''}</b> rumah</span>
+        </div>
+        ${jumJ ? `<div class="bar-tindan kecil" aria-hidden="true">${barSegmen(bJ, jumJ, 'seg-berjaya', 'Berjaya')}${barSegmen(kJ, jumJ, 'seg-berkunci', 'Berkunci/Enggan')}${barSegmen(oJ, jumJ, 'seg-kosong', 'Kosong')}${barSegmen(belumJ, jumJ, 'seg-belum', 'Belum')}</div>` : ''}
+        <div class="bawah kiri2 muted" style="font-size:13.5px">
+          <span>Berjaya: <b class="angka">${bJ}</b> • Berkunci/Enggan: <b class="angka">${kJ}</b> • Disaring: <b class="angka">${orangJ}</b></span>
+          ${sakitJ ? `<span class="lencana awas-pil">${sakitJ} bergejala</span>` : ''}${mmrJ ? `<span class="lencana mmr-pil">${mmrJ} perlu MMR</span>` : ''}
+        </div>
+      </li>`;
+    }).join('');
+
+    /* Bar imunisasi MMR kanak-kanak */
+    const barisMMR = [
+      ['Lengkap (2 dos)', J.LENGKAP, ''],
+      ['Due dos ke-1 / ke-2', J.DUE2 + due1, 'kuning'],
+      ['Cicir (>30 hari)', J.CICIR, 'merah'],
+      ['Enggan vaksin', J.ENGGAN, 'merah'],
+      ['Belum layak (<9 bln)', J.BELUM_LAYAK, ''],
+      ['Belum pasti', belumPastiMMR, 'kuning']
+    ].filter(([, bil], idx) => idx === 0 || bil > 0).map(([tajuk, bil, warna]) => `<div class="baris-bar">
+      <div class="baris-bar-atas"><span>${tajuk}</span><b class="angka">${bil} (${peratus(bil, J.kanak)}%)</b></div>
+      <div class="trek-bar" aria-hidden="true"><div class="isi-bar ${warna}" style="width:${lebarPeratus(bil, J.kanak)}%"></div></div>
+    </div>`).join('');
+
+    return `<div class="dash">
+      <div class="dash-atas">
+        <div class="dash-kiri">
+          ${labelLive}
+          ${bolehSemua ? `<div class="tukar" role="group" aria-label="Skop dashboard">
+            <button type="button" id="skop-kes" data-a="skop-dash" data-k="kes" aria-pressed="${!semuaMode}">Lokaliti ini</button>
+            <button type="button" id="skop-semua" data-a="skop-dash" data-k="semua" aria-pressed="${semuaMode}">Semua sesi (${senaraiSkop.length})</button>
+          </div>` : ''}
+          ${ps.length > 1 ? `<label class="medan"><span class="sr">Pasukan</span><select id="pasukan-dash" data-pasukan><option value="">Semua pasukan</option>${ps.map(n => `<option value="${n}"${n === pasukanPilih(k) ? ' selected' : ''}>Pasukan ${n}</option>`).join('')}</select></label>` : ''}
+        </div>
+        <div class="bawah kiri2">
+          ${butang('segar-dash', 'Segar semula', 'btn kecil')}
+          <a class="btn utama kecil" href="#borang">Isi Borang ACD</a>
+        </div>
+      </div>
+
+      <section class="grid-kpi" aria-label="Petunjuk utama sesi ACD">
+        <article class="kad-kpi">
+          <span class="kpi-label">RUMAH DILAWATI</span>
+          <b class="kpi-angka angka">${jumLawat}${penuhJulat ? '/' + sasaranRumah : ''}</b>
+          <span class="kpi-sub">${penuhJulat ? peratus(jumLawat, sasaranRumah) + '% daripada sasaran rumah' : kawasanSemua.length + ' jalan / blok aktif'}</span>
+        </article>
+        <article class="kad-kpi hijau">
+          <span class="kpi-label">BERJAYA DIMASUKI</span>
+          <b class="kpi-angka angka">${J.berjaya}</b>
+          <span class="kpi-sub">Kadar masuk: <b>${peratus(J.berjaya, jumLawat)}%</b></span>
+        </article>
+        <article class="kad-kpi">
+          <span class="kpi-label">PENDUDUK DISARING</span>
+          <b class="kpi-angka angka">${J.dewasa + J.kanak}</b>
+          <span class="kpi-sub">Dewasa: ${J.dewasa} • Kanak-kanak: ${J.kanak}</span>
+        </article>
+        <article class="kad-kpi${J.gejala ? ' merah' : ''}">
+          <span class="kpi-label">INDIVIDU BERGEJALA</span>
+          <b class="kpi-angka angka">${J.gejala}</b>
+          <span class="kpi-sub">Kes definisi: ${bilDefinisi} • Sampel Ya: ${bilSampelYa}</span>
+          ${!semuaMode && J.gejala ? butang('dash-tapis', 'Lihat linelist', 'teks', 'data-k="GEJALA"') : ''}
+        </article>
+        <article class="kad-kpi${jumPerluMMR ? ' kuning' : ''}">
+          <span class="kpi-label">KANAK-KANAK PERLU MMR</span>
+          <b class="kpi-angka angka">${jumPerluMMR}</b>
+          <span class="kpi-sub">Lengkap 2 dos: ${J.LENGKAP}/${J.kanak} (${peratus(J.LENGKAP, J.kanak)}%)</span>
+          ${!semuaMode && jumPerluMMR ? butang('dash-tapis', 'Senarai perlu MMR', 'teks', 'data-k="MMR"') : ''}
+        </article>
+        <article class="kad-kpi${J.berkunci ? ' kuning' : ''}">
+          <span class="kpi-label">ULANGAN / KOSONG</span>
+          <b class="kpi-angka angka">${J.berkunci}</b>
+          <span class="kpi-sub">Berkunci: ${bilBerkunci} • Enggan: ${bilEnggan} • Kosong: ${J.kosong}</span>
+          ${!semuaMode && bilBerkunci ? butang('dash-tapis', 'Rumah berkunci', 'teks', 'data-k="BERKUNCI"') : ''}
+        </article>
+      </section>
+
+      <div class="grid-dash dua-panel">
+        <section class="panel-dash">
+          <h2>Liputan status premis</h2>
+          ${penyebutBar ? `<div class="bar-tindan" role="img" aria-label="Pecahan status lawatan premis">
+            ${barSegmen(J.berjaya, penyebutBar, 'seg-berjaya', 'Berjaya dimasuki')}
+            ${barSegmen(bilBerkunci, penyebutBar, 'seg-berkunci', 'Berkunci')}
+            ${barSegmen(bilEnggan, penyebutBar, 'seg-enggan', 'Enggan')}
+            ${barSegmen(J.kosong, penyebutBar, 'seg-kosong', 'Kosong')}
+            ${barSegmen(bilBelum, penyebutBar, 'seg-belum', 'Belum dilawati')}
+          </div>` : '<p class="muted">Belum ada rumah direkodkan dalam sesi ini.</p>'}
+          <div class="petunjuk-bar">
+            <span><i class="titik-bar seg-berjaya"></i>Berjaya <b class="angka">${J.berjaya}</b> (${peratus(J.berjaya, jumLawat)}%)</span>
+            <span><i class="titik-bar seg-berkunci"></i>Berkunci <b class="angka">${bilBerkunci}</b></span>
+            <span><i class="titik-bar seg-enggan"></i>Enggan <b class="angka">${bilEnggan}</b></span>
+            <span><i class="titik-bar seg-kosong"></i>Kosong <b class="angka">${J.kosong}</b></span>
+            ${penuhJulat ? `<span><i class="titik-bar seg-belum"></i>Belum <b class="angka">${bilBelum}</b></span>` : ''}
+          </div>
+        </section>
+
+        <section class="panel-dash">
+          <h2>Status MMR kanak-kanak (${J.kanak} disaring)</h2>
+          ${J.kanak ? `<div class="senarai-bar">${barisMMR}</div>` : '<p class="muted">Belum ada kanak-kanak umur 7 tahun ke bawah direkodkan.</p>'}
+        </section>
+      </div>
+
+      <div class="grid-dash dua-panel">
+        <section class="panel-dash">
+          <h2>Kemajuan jalan / lorong / blok</h2>
+          ${kawasanSemua.length ? `<ul class="senarai-jalan">${barisJalan}</ul>` : '<p class="muted">Belum ada jalan atau blok dibahagikan.</p>'}
+        </section>
+
+        <section class="panel-dash">
+          <h2>Petugas aktif di lapangan (${senaraiPetugas.length})</h2>
+          ${senaraiPetugas.length ? `<ul class="senarai-petugas">${senaraiPetugas.map(p => {
+            const baru = p.akhir && (kiniMs - new Date(p.akhir).getTime() < 30 * 60000);
+            return `<li>
+              <div class="petugas-atas">
+                <b>${e(p.nama)} ${baru ? '<span class="lencana aktif">Aktif</span>' : ''}</b>
+                <span class="angka"><b>${p.rumah}</b> rumah</span>
+              </div>
+              <div class="muted" style="font-size:13.5px">Berjaya masuk: <b class="angka">${p.berjaya}</b>${p.sakit ? ` • Bergejala dikesan: <b class="awas angka">${p.sakit}</b>` : ''}${p.akhir ? ' • Terakhir: ' + masa(p.akhir) : ''}</div>
+            </li>`;
+          }).join('')}</ul>` : '<p class="muted">Belum ada penghantaran petugas direkodkan.</p>'}
+        </section>
+      </div>
+
+      <section class="panel-dash">
+        <h2>Suapan langsung lawatan terkini</h2>
+        ${lawatanTerkini.length ? `<ul class="suapan">${lawatanTerkini.slice(0, 8).map(({ k: z, x, akhir, pegawai }) => {
+          const penghuni = x.status === 'BERJAYA' ? ((R.bilDewasa(x) || 0) + x.anak.filter(a => R.kanak(a, hari())).length) + ' penghuni' : '';
+          const statusTeks = STATUS_ACD.find(s => s[0] === x.status)?.[1] || x.status;
+          return `<li><button type="button" class="suapan-btn" data-a="buka-rumah-dash" data-kes="${e(z.id)}" data-id="${e(x.id)}">
+            ${ikonRumah(z, x.id, 'ikon')}
+            <span>
+              <b>${e(besar(namaKecil(x.no)))}, ${e(x.jalan)}${semuaMode ? ' (' + e(z.lokaliti) + ')' : ''}</b>
+              <small>${e(statusTeks)}${penghuni ? ' • ' + penghuni : ''}${R.bergejala(x).length ? ' • ' + R.bergejala(x).length + ' bergejala' : ''} — ${e(pegawai)}${akhir ? ', ' + masa(akhir) : ''}</small>
+            </span>
+          </button></li>`;
+        }).join('')}</ul>` : '<p class="muted">Lawatan rumah akan muncul secara langsung di sini sebaik petugas menekan Simpan.</p>'}
+      </section>
+    </div>`;
+  }
 
   /* ================= KES DEFINISI ================= */
   function ayatDefinisi(k) {
@@ -765,7 +981,7 @@
   }
 
   /* ================= PENGHALAAN DAN PERISTIWA ================= */
-  const HALAMAN = { kes, checklist, borang, definisi };
+  const HALAMAN = { kes, checklist, borang, dashboard, definisi };
   function lukis() {
     const k = K(), minta = location.hash.slice(1), h = HALAMAN[minta] && k ? minta : 'kes', fokus = document.activeElement?.id, sisi = $('.skrol')?.scrollLeft, ini = h + S.ui.paparan, terbuka = laman === ini && $('details', isi)?.open;
     isi.dataset.h = h; laman = ini;
@@ -794,7 +1010,23 @@
   const LAKU = {
     'kes-baru': () => bukaLaci('kes', { nilai: { id: '', jenis: '', no: '', lokaliti: '', pkd: S.kes.find(z => !z.contoh)?.pkd || S.kes[0]?.pkd || '', notifikasi: hari(), daftar: hari(), ruam: '', alamat: { no: '', jalan: '' } } }),
     'kes-ubah': () => { const { id, jenis, no, lokaliti, pkd, notifikasi, daftar, ruam, alamat: a } = K(); bukaLaci('kes', { nilai: { id, jenis, no, lokaliti, pkd, notifikasi, daftar, ruam, alamat: { ...a } } }); },
-    'buka-kes': n => { const k = S.kes.find(z => z.id === n.dataset.id); Object.assign(S.ui, { kes: k.id, tapis: '', pasukan: '', paparan: 'rumah' }); rekod(); pergi(Object.keys(k.rumah).length ? 'borang' : 'checklist'); },
+    'buka-kes': n => { const k = S.kes.find(z => z.id === n.dataset.id); Object.assign(S.ui, { kes: k.id, tapis: '', pasukan: '', paparan: 'rumah', skopDash: 'kes' }); rekod(); pergi(Object.keys(k.rumah).length ? 'borang' : 'checklist'); },
+    'buka-dashboard': () => {
+      const sasaran = K() || S.kes.find(z => !z.contoh) || S.kes[0];
+      if (!sasaran) return;
+      const kesOp = S.kes.filter(z => !z.contoh);
+      Object.assign(S.ui, { kes: sasaran.id, skopDash: (kesOp.length > 1 || (!kesOp.length && S.kes.length > 1)) ? 'semua' : 'kes' });
+      rekod();
+      if (location.hash !== '#dashboard') location.hash = 'dashboard';
+      lukis();
+    },
+    'skop-dash': n => { S.ui.skopDash = n.dataset.k; rekod(); lukis(); },
+    'segar-dash': () => tetapanAwan.url && tetapanAwan.kod ? segerakSekarang(true) : (lukis(), beritahu('Paparan dashboard dikemas kini.')),
+    'dash-tapis': n => { Object.assign(S.ui, { paparan: 'rumah', tapis: n.dataset.k }); rekod(); pergi('borang'); },
+    'buka-rumah-dash': n => {
+      if (n.dataset.kes && S.ui.kes !== n.dataset.kes) { S.ui.kes = n.dataset.kes; rekod(); lukis(); }
+      bukaRumah(n.dataset.id);
+    },
     kawasan: () => { const k = K(); bukaLaci('kawasan', { nilai: { kawasan: k.kawasan.length ? klon(k.kawasan) : [P.jalanBaru({ jalan: k.alamat.jalan })] } }); },
     pegawai: () => bukaLaci('pegawai', { nilai: { ...S.pegawai } }),
     segerak: () => bukaLaci('segerak', { nilai: { url: tetapanAwan.url, kod: tetapanAwan.kod } }),
@@ -893,7 +1125,9 @@
   addEventListener('online', () => { if (tetapanAwan.url) segerakSekarang(false); });
   addEventListener('hashchange', () => {
     if (semakHashJemputan()) { lukis(); return; }
-    if (laci.open) tutupLaci(); else lukis();
+    if (laci.open) { tutupLaci(); scrollTo(0, 0); isi.focus({ preventScroll: true }); return; }
+    const minta = location.hash.slice(1), hBaru = HALAMAN[minta] && K() ? minta : 'kes';
+    if (isi.dataset.h !== hBaru) lukis();
     scrollTo(0, 0); isi.focus({ preventScroll: true });
   });
   laci.addEventListener('cancel', ev => { ev.preventDefault(); undur(); });

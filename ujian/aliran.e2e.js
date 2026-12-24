@@ -402,7 +402,7 @@ uji('ramai petugas buka link biasa yang sama: hanya masuk Kod Akses Pasukan dan 
   await p.reload();
   assert.equal(await p.locator('#kod-terus').count(), 1);
   await p.click('#b-kes-baru'); await radio(p, 'f-jenis-DEWASA'); await p.fill('#f-no', '12458168'); await p.fill('#f-lokaliti', 'Taman Indah Fasa 1');
-  await p.fill('#f-alamat-jalan', 'Jalan Ketoyong'); await p.click('#simpan');
+  await p.fill('#f-alamat-jalan', 'Jalan Ketoyong'); await p.click('#simpan'); await p.waitForSelector('.semakan');
   /* Dalam halaman Checklist juga muncul kotak Kod Akses Pasukan: PKP terus masukkan kod */
   await p.fill('#kod-terus', 'MUALLIM-ACD'); await p.click('#b-masuk-pasukan');
   await p.waitForSelector('.awan:not(.tunggu):not(.ralat)');
@@ -430,6 +430,45 @@ uji('ramai petugas buka link biasa yang sama: hanya masuk Kod Akses Pasukan dan 
   assert.equal(await teks(p2, '.maju'), '2 rumah direkod');
   await c2.close();
 }, { produksi: true });
+uji('Live Dashboard pada telefon: KPI tepat, tukar Semua sesi, pautan pantas & kemas kini langsung dari petugas lain', async (p, c) => {
+  await kes(p); await ke(p, 'dashboard');
+  assert.match(await teks(p, '.grid-kpi'), /RUMAH DILAWATI\s*32\/56[\s\S]*BERJAYA DIMASUKI\s*26[\s\S]*81%[\s\S]*PENDUDUK DISARING\s*90[\s\S]*INDIVIDU BERGEJALA\s*2[\s\S]*KANAK-KANAK PERLU MMR\s*6/);
+  assert.equal(await p.locator('.senarai-jalan li').count(), 4);
+  assert.equal(await p.locator('.senarai-petugas li').count(), 4);
+  /* Tukar ke Semua sesi (2 lokaliti) */
+  await p.click('#skop-semua');
+  assert.match(await teks(p, '.grid-kpi'), /RUMAH DILAWATI\s*41\/80[\s\S]*INDIVIDU BERGEJALA\s*4/);
+  await p.click('#skop-kes');
+  /* Klik tindakan pantas Lihat linelist terus dari kad KPI */
+  await p.click('[data-a="dash-tapis"][data-k="GEJALA"]');
+  assert.match(await teks(p, '.tugas h2'), /Linelist: 2 orang bergejala/);
+  /* Dari halaman utama, butang Live Dashboard terus membuka dashboard */
+  await semuaKes(p); await p.click('#b-buka-dashboard');
+  assert.equal(await p.locator('.dash').count(), 1);
+  /* Klik item suapan terkini membuka kad rumah itu */
+  await p.click('.suapan-btn >> nth=0');
+  assert.equal(await terbuka(p), true);
+  await p.click('#tutup');
+
+  /* Ujian segerak langsung ke skrin Live Dashboard telefon penyelia */
+  const urlAwan = new URL('/segerak?bilik=uji-dash-live', p.url()).href;
+  await p.click('#segerak'); await p.fill('#f-url', urlAwan); await p.fill('#f-kod', 'DASH-2026'); await p.click('#simpan');
+  await p.waitForSelector('.pil-live:not(.luar)');
+  await p.click('#skop-kes');
+  const c2 = await c.browser().newContext({ viewport: { width: 390, height: 844 } });
+  await c2.addInitScript(u => localStorage.setItem('eacd-segerak-1', JSON.stringify({ url: u, kod: 'DASH-2026', peranti: 'staf-lapangan' })), urlAwan);
+  await c2.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  const p2 = await c2.newPage();
+  await p2.goto(p.url().split('#')[0]);
+  await p2.waitForSelector('.kes li');
+  await p2.click('#pegawai'); await p2.fill('#f-nama', 'Fateen'); await radio(p2, 'f-jawatan-JM'); await p2.click('#simpan');
+  await kes(p2, 'k1'); await buka(p2, J3 + '5'); await radio(p2, 'f-status-BERJAYA'); await radio(p2, 'f-adaGejala-tidak'); await p2.fill('#f-dewasa', '4'); await p2.click('#simpan');
+  await p2.waitForSelector('.awan:not(.tunggu):not(.ralat)');
+  await p.click('#b-segar-dash');
+  await p.waitForFunction(() => document.querySelector('.grid-kpi')?.innerText.includes('33/56'));
+  assert.match(await teks(p, '.senarai-petugas'), /Fateen \(JM\)/);
+  await c2.close();
+});
 uji('salin baris: sedia ditampal, dan arahan menyebut baris tambahan', async (p, c) => {
   await c.grantPermissions(['clipboard-read', 'clipboard-write']); await kes(p); await p.click('#v-borang'); assert.match(await teks(p, '#isi'), /sel A5 Google Sheet, selepas anda menyisip 22 baris/);
   await p.click('#b-salin-jadual'); await p.waitForSelector('#toast div'); const t = await p.evaluate(() => navigator.clipboard.readText()); assert.match(t, /^1\t1\tJalan Contoh 1\tRahman \/ 012-555 0100\t2\t1\t1\t/); assert.equal(t.replace(/"[^"]*"/g, '').split('\n').length, 32);
@@ -590,7 +629,7 @@ async function lawatSemua(p, periksa) {
   await kes(p); await periksa('peta'); await buka(p, J1 + '7'); for (const g of ['vesikel', 'selesema', 'batuk', 'sampel-YA']) await radio(p, 'f-anak-0-gejala-' + g); await periksa('laci kanak-kanak');
   await p.click('#surat-anak-0'); await periksa('laci surat'); await p.click('#tutup'); await p.click('#tutup');
   await p.click('#t-GEJALA'); await periksa('linelist'); await p.click('#t-MMR'); await periksa('perlu MMR'); await p.click('#t-MMR');
-  await p.click('#v-borang'); await p.click('summary'); await periksa('borang penuh'); await p.click('#v-lampiran'); await periksa('lampiran'); await ke(p, 'definisi'); await periksa('definisi'); await ke(p, 'checklist'); await p.click('summary'); await periksa('checklist');
+  await p.click('#v-borang'); await p.click('summary'); await periksa('borang penuh'); await p.click('#v-lampiran'); await periksa('lampiran'); await ke(p, 'dashboard'); await periksa('dashboard'); await ke(p, 'definisi'); await periksa('definisi'); await ke(p, 'checklist'); await p.click('summary'); await periksa('checklist');
   await p.click('#b-kawasan'); await periksa('laci kawasan'); await p.click('#tutup'); await semuaKes(p);
   await buka(p, 'Blok A|5', 'k2'); await p.fill('#f-orang-1-umur', '7'); await p.dispatchEvent('#f-orang-1-umur', 'change'); await periksa('laci dewasa'); await p.click('#tutup'); await semuaKes(p);
   await kesBaharu(p); await p.click('.jalan button'); await p.fill('#f-no', 'Kilang Contoh Lot 12A'); await p.click('#tutup'); await periksa('kes baharu dengan draf');
