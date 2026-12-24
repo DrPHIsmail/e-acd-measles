@@ -1,0 +1,49 @@
+name: Deploy e-ACD Measles ke GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  uji-dan-bina:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout kod
+        uses: actions/checkout@v4
+
+      - name: Sediakan Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Jalankan semua ujian unit peraturan, borang, surat & segerak
+        run: node --test ujian/*.test.js
+
+      - name: Sediakan GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Muat naik artifak aplikasi web
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./prototaip
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: uji-dan-bina
+    steps:
+      - name: Deploy ke GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

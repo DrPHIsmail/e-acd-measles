@@ -1,0 +1,19 @@
+{
+  "name": "e-ACD Measles",
+  "short_name": "e-ACD",
+  "description": "Pengesanan kes aktif (ACD) measles dari rumah ke rumah, luar talian dan segerak pasukan.",
+  "lang": "ms",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0c4350",
+  "icons": [
+    {
+      "src": "ikon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

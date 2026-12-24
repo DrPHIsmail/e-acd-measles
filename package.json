@@ -1,0 +1,10 @@
+{
+  "name": "e-acd-measles",
+  "version": "4.0.0",
+  "private": true,
+  "description": "Aplikasi web lapangan (offline-first PWA & segerak pasukan) untuk Pengesanan Kes Aktif (ACD) Measles.",
+  "scripts": {
+    "test": "node --test ujian/*.test.js",
+    "test:e2e": "node ujian/aliran.e2e.js"
+  }
+}

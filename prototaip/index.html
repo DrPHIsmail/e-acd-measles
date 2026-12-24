@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c4350">
+<meta name="description" content="Aplikasi lapangan e-ACD Measles untuk pengesanan kes aktif dari rumah ke rumah, luar talian dan segerak pasukan.">
+<title>e-ACD Measles</title>
+<link rel="icon" href="ikon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="ikon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&amp;display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+  <pattern id="arsir" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M1 0V6" class="garis"/></pattern>
+</defs></svg>
+
+<header class="atas">
+  <div class="dalam">
+    <a class="jenama" href="#kes">e-ACD Measles</a>
+    <nav class="tab" aria-label="Bahagian ACD" hidden>
+      <a href="#checklist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6.5h8M12 12.5h8M12 18.5h8"/></svg>Checklist</a>
+      <a href="#borang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9H4z"/></svg>Borang ACD</a>
+      <a href="#definisi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h4"/></svg>Kes definisi</a>
+    </nav>
+    <button type="button" class="awan" id="segerak" data-a="segerak" aria-label="Segerak pasukan"></button>
+    <button type="button" class="pegawai" id="pegawai" data-a="pegawai" aria-describedby="pegawai-nota">Pegawai</button><span class="sr" id="pegawai-nota">Tukar pegawai pemeriksa</span>
+  </div>
+</header>
+
+<main id="isi" tabindex="-1"><p>Memuatkan borang…</p></main>
+
+<dialog id="laci" aria-labelledby="laci-tajuk"><div id="laci-isi"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="rules.js"></script>
+<script src="borang.js"></script>
+<script src="excel.js"></script>
+<script src="pdf.js"></script>
+<script src="surat.js"></script>
+<script src="sync.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
