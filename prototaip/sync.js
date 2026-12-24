@@ -1,7 +1,7 @@
-/* LAPISAN SEGERAK AWAN (offline-first, berbilang peranti)
-   Gabungan dibuat pada peringkat setiap kes dan setiap rumah menggunakan cap masa monotonik serta tanda padam (tombstone),
-   supaya dua pasukan yang merekod rumah berlainan (atau luar talian) tidak menimpa data satu sama lain.
-   Kes latihan (contoh: true) kekal tempatan sahaja dan tidak pernah dihantar ke awan. */
+/* LAPISAN SEGERAK AWAN (offline-first, berbilang petugas serentak)
+   Gabungan dibuat pada peringkat kes, jalan/kawasan, dan setiap rumah menggunakan cap masa monotonik serta tanda padam (tombstone),
+   supaya ramai petugas yang mengisi rumah atau menambah jalan dalam lokaliti yang sama secara serentak tidak menimpa data satu sama lain.
+   Kes operasi dengan No. kes daftar yang sama turut digabungkan secara automatik jika didaftar berasingan di dua peranti. */
 (function (root, bina) {
   const api = bina();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -10,6 +10,8 @@
   'use strict';
 
   const KUNCI_TETAPAN = 'eacd-segerak-1';
+  /* Konfigurasi pelayan lalai pasukan (boleh ditetapkan terus supaya semua staf yang membuka URL terus tersambung) */
+  const KONFIG_LALAI = { url: '', kod: '' };
   let masaAkhir = 0;
 
   function capMasa(kini = Date.now()) {
@@ -18,6 +20,7 @@
   }
 
   const klon = o => JSON.parse(JSON.stringify(o));
+  const normalNo = no => String(no || '').trim().toUpperCase().replace(/\s+/g, ' ');
 
   function idPeranti() {
     return 'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
@@ -58,39 +61,95 @@
   function masaAktifKes(k) {
     if (!k) return 0;
     let m = k.kemasKini || 1;
+    for (const w of k.kawasan || []) if ((w.kemasKini || 0) > m) m = w.kemasKini;
+    for (const t of Object.values(k.padamKawasan || {})) if (t > m) m = t;
     for (const x of Object.values(k.rumah || {})) if ((x.kemasKini || 0) > m) m = x.kemasKini;
     for (const t of Object.values(k.padamRumah || {})) if (t > m) m = t;
     return m;
   }
 
-  /* Pastikan setiap jalan yang mempunyai rumah aktif tidak hilang daripada senarai kawasan */
-  function gabungKawasan(utama = [], kedua = [], rumah = {}) {
-    const hasil = klon(utama);
-    const ada = new Set(hasil.map(w => w.jalan));
+  /* Gabungkan semua jalan/lorong daripada pelbagai petugas serentak (walaupun belum ada rumah direkod), kecuali jalan yang sengaja dipadam */
+  function gabungKawasanPenuh(kA, kB, rumah = {}) {
+    const tKesA = kA?.kemasKini || 1, tKesB = kB?.kemasKini || 1;
+    const utama = tKesA >= tKesB ? (kA?.kawasan || []) : (kB?.kawasan || []);
+    const kedua = tKesA >= tKesB ? (kB?.kawasan || []) : (kA?.kawasan || []);
+    const pA = kA?.padamKawasan || {}, pB = kB?.padamKawasan || {};
+    const petaA = new Map((kA?.kawasan || []).filter(w => w?.jalan).map(w => [w.jalan, w]));
+    const petaB = new Map((kB?.kawasan || []).filter(w => w?.jalan).map(w => [w.jalan, w]));
     const jalanRumah = new Set(Object.values(rumah).map(x => x.jalan).filter(Boolean));
-    for (const w of kedua) {
-      if (w.jalan && !ada.has(w.jalan) && jalanRumah.has(w.jalan)) {
-        hasil.push(klon(w));
-        ada.add(w.jalan);
+
+    const urutanJalan = [];
+    const dilihat = new Set();
+    for (const w of [...utama, ...kedua]) {
+      if (w?.jalan && !dilihat.has(w.jalan)) { dilihat.add(w.jalan); urutanJalan.push(w.jalan); }
+    }
+    for (const j of [...Object.keys(pA), ...Object.keys(pB)]) {
+      if (j && !dilihat.has(j)) { dilihat.add(j); urutanJalan.push(j); }
+    }
+
+    const kawasan = [], padamKawasan = {};
+    for (const jalan of urutanJalan) {
+      const wA = petaA.get(jalan), wB = petaB.get(jalan);
+      const tA = wA ? (wA.kemasKini || tKesA) : 0;
+      const tB = wB ? (wB.kemasKini || tKesB) : 0;
+      const tW = Math.max(tA, tB);
+      const tPadam = Math.max(pA[jalan] || 0, pB[jalan] || 0);
+      if (tPadam >= tW && tPadam > 0 && !jalanRumah.has(jalan)) {
+        padamKawasan[jalan] = tPadam;
+      } else if (wA || wB) {
+        const menang = klon(tA >= tB ? wA : wB);
+        menang.kemasKini = tW || 1;
+        kawasan.push(menang);
       }
     }
-    return hasil;
+    return { kawasan, padamKawasan };
   }
 
   function gabungSatuKes(a, b) {
     if (!a) return klon(b);
     if (!b) return klon(a);
     const tA = a.kemasKini || 1, tB = b.kemasKini || 1;
-    const asas = klon(tA >= tB ? a : b), lain = tA >= tB ? b : a;
+    const asas = klon(tA >= tB ? a : b);
+    /* Jika dua kes mempunyai ID berbeza tetapi No. kes daftar yang sama, pilih ID kanonik secara deterministik */
+    const idKanonik = a.id <= b.id ? a.id : b.id;
     const { rumah, padamRumah } = gabungRumah(a.rumah, a.padamRumah, b.rumah, b.padamRumah);
-    asas.kemasKini = Math.max(tA, tB);
+    const { kawasan, padamKawasan } = gabungKawasanPenuh(a, b, rumah);
+    asas.id = idKanonik;
+    asas.kemasKini = Math.max(tA, tB) + (a.id !== b.id ? 1 : 0);
     asas.rumah = rumah;
     asas.padamRumah = padamRumah;
-    asas.kawasan = gabungKawasan(asas.kawasan, lain.kawasan, rumah);
+    asas.kawasan = kawasan;
+    asas.padamKawasan = padamKawasan;
     /* Draf sentiasa kekal milik peranti tempatan (a) sahaja */
     asas.draf = klon(a.draf || {});
     delete asas.contoh;
     return asas;
+  }
+
+  /* Satukan kes yang mempunyai No. kes daftar yang sama supaya dua petugas yang mendaftar kes sama tidak berpecah kepada dua rekod */
+  function satukanKesSamaNo(senaraiKes, padamKes = {}, petaId = {}) {
+    const ikutNo = new Map();
+    const tanpaNo = [];
+    for (const k of senaraiKes) {
+      const no = normalNo(k.no);
+      if (!no) { tanpaNo.push(k); continue; }
+      if (!ikutNo.has(no)) {
+        ikutNo.set(no, k);
+      } else {
+        const sedia = ikutNo.get(no);
+        const digabung = gabungSatuKes(
+          { ...sedia, draf: { ...(k.draf || {}), ...(sedia.draf || {}) } },
+          k
+        );
+        const kalah = sedia.id === digabung.id ? k.id : sedia.id;
+        if (kalah !== digabung.id) {
+          petaId[kalah] = digabung.id;
+          padamKes[kalah] = Math.max(padamKes[kalah] || 0, masaAktifKes(digabung) + 1);
+        }
+        ikutNo.set(no, digabung);
+      }
+    }
+    return [...ikutNo.values(), ...tanpaNo];
   }
 
   /* Bersihkan kes untuk dihantar ke awan: buang draf peribadi dan kes contoh latihan */
@@ -100,6 +159,7 @@
       bersih.draf = {};
       bersih.kemasKini = bersih.kemasKini || 1;
       bersih.padamRumah = bersih.padamRumah || {};
+      bersih.padamKawasan = bersih.padamKawasan || {};
       for (const x of Object.values(bersih.rumah || {})) x.kemasKini = x.kemasKini || 1;
       return bersih;
     });
@@ -116,7 +176,7 @@
     const semuaPadam = { ...(hasil.padamKes || {}), ...((awan && awan.padamKes) || {}) };
 
     const semuaId = new Set([...tPeta.keys(), ...aPeta.keys(), ...Object.keys(semuaPadam)]);
-    const kesAktif = [];
+    let kesAktif = [];
 
     for (const id of semuaId) {
       const kT = tPeta.get(id), kA = aPeta.get(id);
@@ -129,8 +189,11 @@
       }
     }
 
+    const petaId = {};
+    kesAktif = satukanKesSamaNo(kesAktif, padamKes, petaId);
+
     /* Susun ikut kes terbaharu didaftar / dikemas kini, kekalkan urutan stabil */
-    const urutanAsal = new Map((hasil.kes || []).map((k, i) => [k.id, i]));
+    const urutanAsal = new Map((hasil.kes || []).map((k, i) => [petaId[k.id] || k.id, i]));
     kesAktif.sort((x, y) => {
       const ix = urutanAsal.has(x.id) ? urutanAsal.get(x.id) : -1;
       const iy = urutanAsal.has(y.id) ? urutanAsal.get(y.id) : -1;
@@ -144,6 +207,7 @@
     const kekalLatihan = pilihan.kekalLatihan || (!kesAktif.length && !(awan && (awan.kes || []).length));
     hasil.kes = kekalLatihan ? [...kesAktif, ...latihan] : kesAktif;
     hasil.padamKes = padamKes;
+    if (hasil.ui?.kes && petaId[hasil.ui.kes]) hasil.ui.kes = petaId[hasil.ui.kes];
     if (hasil.ui?.kes && !hasil.kes.some(k => k.id === hasil.ui.kes)) hasil.ui.kes = '';
     return hasil;
   }
@@ -173,11 +237,18 @@
   }
 
   function muatTetapan(storan = typeof localStorage !== 'undefined' ? localStorage : null) {
-    const lalai = { url: '', kod: '', peranti: idPeranti(), akhir: '', tunggu: false, ralat: '' };
+    const lalai = { url: KONFIG_LALAI.url, kod: KONFIG_LALAI.kod, peranti: idPeranti(), akhir: '', tunggu: false, ralat: '' };
     if (!storan) return lalai;
     try {
       const s = JSON.parse(storan.getItem(KUNCI_TETAPAN));
-      return s && typeof s === 'object' ? { ...lalai, ...s, peranti: s.peranti || lalai.peranti } : lalai;
+      if (!s || typeof s !== 'object') return lalai;
+      return {
+        ...lalai,
+        ...s,
+        url: s.url || lalai.url,
+        kod: s.kod || lalai.kod,
+        peranti: s.peranti || lalai.peranti
+      };
     } catch (e) {
       return lalai;
     }
@@ -215,10 +286,12 @@
 
   return {
     KUNCI_TETAPAN,
+    KONFIG_LALAI,
     capMasa,
     idPeranti,
     gabungSejarah,
     gabungRumah,
+    gabungKawasanPenuh,
     gabungSatuKes,
     untukAwan,
     gabungNegeri,

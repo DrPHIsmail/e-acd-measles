@@ -173,6 +173,8 @@ function gabungRumah_(rA, pA, rB, pB) {
 function masaAktifKes_(k) {
   if (!k) return 0;
   var m = k.kemasKini || 1;
+  (k.kawasan || []).forEach(function (w) { if ((w.kemasKini || 0) > m) m = w.kemasKini; });
+  Object.keys(k.padamKawasan || {}).forEach(function (j) { if ((k.padamKawasan[j] || 0) > m) m = k.padamKawasan[j]; });
   Object.keys(k.rumah || {}).forEach(function (id) {
     var t = k.rumah[id].kemasKini || 0;
     if (t > m) m = t;
@@ -184,18 +186,37 @@ function masaAktifKes_(k) {
   return m;
 }
 
-function gabungKawasan_(utama, kedua, rumah) {
-  const hasil = JSON.parse(JSON.stringify(utama || []));
-  const ada = {}, jalanRumah = {};
-  hasil.forEach(function (w) { ada[w.jalan] = true; });
+function gabungKawasanPenuh_(kA, kB, rumah) {
+  const tKesA = (kA && kA.kemasKini) || 1, tKesB = (kB && kB.kemasKini) || 1;
+  const utama = tKesA >= tKesB ? ((kA && kA.kawasan) || []) : ((kB && kB.kawasan) || []);
+  const kedua = tKesA >= tKesB ? ((kB && kB.kawasan) || []) : ((kA && kA.kawasan) || []);
+  const pA = (kA && kA.padamKawasan) || {}, pB = (kB && kB.padamKawasan) || {};
+  const petaA = {}, petaB = {}, jalanRumah = {}, dilihat = {}, urutan = [];
+  ((kA && kA.kawasan) || []).forEach(function (w) { if (w && w.jalan) petaA[w.jalan] = w; });
+  ((kB && kB.kawasan) || []).forEach(function (w) { if (w && w.jalan) petaB[w.jalan] = w; });
   Object.keys(rumah || {}).forEach(function (id) { if (rumah[id].jalan) jalanRumah[rumah[id].jalan] = true; });
-  (kedua || []).forEach(function (w) {
-    if (w.jalan && !ada[w.jalan] && jalanRumah[w.jalan]) {
-      hasil.push(JSON.parse(JSON.stringify(w)));
-      ada[w.jalan] = true;
+  utama.concat(kedua).forEach(function (w) {
+    if (w && w.jalan && !dilihat[w.jalan]) { dilihat[w.jalan] = true; urutan.push(w.jalan); }
+  });
+  Object.keys(pA).concat(Object.keys(pB)).forEach(function (j) {
+    if (j && !dilihat[j]) { dilihat[j] = true; urutan.push(j); }
+  });
+  const kawasan = [], padamKawasan = {};
+  urutan.forEach(function (jalan) {
+    const wA = petaA[jalan], wB = petaB[jalan];
+    const tA = wA ? (wA.kemasKini || tKesA) : 0;
+    const tB = wB ? (wB.kemasKini || tKesB) : 0;
+    const tW = Math.max(tA, tB);
+    const tPadam = Math.max(pA[jalan] || 0, pB[jalan] || 0);
+    if (tPadam >= tW && tPadam > 0 && !jalanRumah[jalan]) {
+      padamKawasan[jalan] = tPadam;
+    } else if (wA || wB) {
+      const menang = JSON.parse(JSON.stringify(tA >= tB ? wA : wB));
+      menang.kemasKini = tW || 1;
+      kawasan.push(menang);
     }
   });
-  return hasil;
+  return { kawasan: kawasan, padamKawasan: padamKawasan };
 }
 
 function gabungSatuKes_(a, b) {
@@ -203,15 +224,22 @@ function gabungSatuKes_(a, b) {
   if (!b) return JSON.parse(JSON.stringify(a));
   const tA = a.kemasKini || 1, tB = b.kemasKini || 1;
   const asas = JSON.parse(JSON.stringify(tA >= tB ? a : b));
-  const lain = tA >= tB ? b : a;
+  const idKanonik = a.id <= b.id ? a.id : b.id;
   const g = gabungRumah_(a.rumah, a.padamRumah, b.rumah, b.padamRumah);
-  asas.kemasKini = Math.max(tA, tB);
+  const kw = gabungKawasanPenuh_(a, b, g.rumah);
+  asas.id = idKanonik;
+  asas.kemasKini = Math.max(tA, tB) + (a.id !== b.id ? 1 : 0);
   asas.rumah = g.rumah;
   asas.padamRumah = g.padamRumah;
-  asas.kawasan = gabungKawasan_(asas.kawasan, lain.kawasan, g.rumah);
+  asas.kawasan = kw.kawasan;
+  asas.padamKawasan = kw.padamKawasan;
   asas.draf = {};
   delete asas.contoh;
   return asas;
+}
+
+function normalNo_(no) {
+  return String(no || '').trim().toUpperCase().replace(/\s+/g, ' ');
 }
 
 function gabungAwan_(semasa, masuk) {
@@ -221,14 +249,31 @@ function gabungAwan_(semasa, masuk) {
   Object.keys(semasa.padamKes || {}).forEach(function (id) { semuaId[id] = true; });
   Object.keys(masuk.padamKes || {}).forEach(function (id) { semuaId[id] = true; });
 
-  const kes = [], padamKes = {};
+  const mentah = [], padamKes = {};
   Object.keys(semuaId).forEach(function (id) {
     const kS = petaS[id], kM = petaM[id];
     const tPadam = Math.max((semasa.padamKes && semasa.padamKes[id]) || 0, (masuk.padamKes && masuk.padamKes[id]) || 0);
     const tHidup = Math.max(masaAktifKes_(kS), masaAktifKes_(kM));
     if (tPadam >= tHidup && tPadam > 0) padamKes[id] = tPadam;
-    else if (kS || kM) kes.push(gabungSatuKes_(kS, kM));
+    else if (kS || kM) mentah.push(gabungSatuKes_(kS, kM));
   });
+
+  const ikutNo = {}, kes = [];
+  mentah.forEach(function (k) {
+    const no = normalNo_(k.no);
+    if (!no) { kes.push(k); return; }
+    if (!ikutNo[no]) {
+      ikutNo[no] = k;
+    } else {
+      const sedia = ikutNo[no];
+      const digabung = gabungSatuKes_(sedia, k);
+      const kalah = sedia.id === digabung.id ? k.id : sedia.id;
+      if (kalah !== digabung.id) padamKes[kalah] = Math.max(padamKes[kalah] || 0, masaAktifKes_(digabung) + 1);
+      ikutNo[no] = digabung;
+    }
+  });
+  Object.keys(ikutNo).forEach(function (no) { kes.push(ikutNo[no]); });
+
   kes.sort(function (x, y) { return (y.kemasKini || 0) - (x.kemasKini || 0); });
   return { v: 4, kes: kes, padamKes: padamKes };
 }

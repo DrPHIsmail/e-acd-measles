@@ -65,6 +65,7 @@ main:focus{outline:0}
 .tab a[aria-current]{color:var(--brand);font-weight:700;box-shadow:inset 0 3px var(--brand)}
 .tab :focus-visible{outline-color:var(--brand);outline-offset:-4px}
 .latihan{margin-bottom:18px}
+.amaran-awan{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:16px}
 main{max-width:1180px;margin:auto;padding:22px 16px 104px}   /* ruang supaya mesej di bawah tidak menutup butang terakhir */
 
 /* Kes: titik mula */
@@ -93,6 +94,7 @@ main{max-width:1180px;margin:auto;padding:22px 16px 104px}   /* ruang supaya mes
 .semakan>li>div p{margin-top:-8px;color:var(--muted)}
 .semakan>li>input{width:26px;height:26px;margin:0;accent-color:var(--brand)}
 .semakan table{grid-column:2/-1;margin:6px 0 4px}
+.semakan th:not(:last-child),.semakan td:not(:last-child){padding-right:12px}
 .semakan td{white-space:nowrap}
 .semakan td:first-child{white-space:normal}
 .semakan>li>.teks{padding:0;min-height:44px;margin-top:-10px;display:flex;align-items:center}

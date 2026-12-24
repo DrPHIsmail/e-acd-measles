@@ -2,7 +2,9 @@
    Semua aset aplikasi disimpan dalam cache supaya borang tetap dibuka tanpa liputan rangkaian. */
 'use strict';
 
-const CACHE = 'eacd-pwa-v4';
+const CACHE = 'eacd-pwa-v5';
+
+/* Utamakan rangkaian supaya kemas kini aplikasi terus diterima petugas, jatuh balik ke cache apabila luar talian */
 const ASET = [
   './',
   './index.html',
@@ -40,15 +42,12 @@ self.addEventListener('fetch', ev => {
   if (!asalSama && !fon) return;
 
   ev.respondWith(
-    caches.match(req).then(simpanan => {
-      const rangkaian = fetch(req).then(res => {
-        if (res && res.ok) {
-          const salinan = res.clone();
-          caches.open(CACHE).then(c => c.put(req, salinan));
-        }
-        return res;
-      }).catch(() => simpanan || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()));
-      return simpanan || rangkaian;
-    })
+    fetch(req).then(res => {
+      if (res && res.ok) {
+        const salinan = res.clone();
+        caches.open(CACHE).then(c => c.put(req, salinan));
+      }
+      return res;
+    }).catch(() => caches.match(req).then(simpanan => simpanan || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
   );
 });

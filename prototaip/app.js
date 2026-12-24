@@ -148,9 +148,14 @@
   }
 
   function semakHashJemputan() {
-    if (!location.hash.startsWith('#sambung=')) return false;
-    const j = G.bacaJemputan(location.hash.slice(9));
-    history.replaceState(null, '', location.pathname + location.search + '#kes');
+    const q = new URLSearchParams(location.search).get('sambung');
+    const h = location.hash.startsWith('#sambung=') ? location.hash.slice(9) : '';
+    const token = h || q;
+    if (!token) return false;
+    const j = G.bacaJemputan(token);
+    const urlBersih = new URL(location.href);
+    urlBersih.searchParams.delete('sambung');
+    history.replaceState(null, '', urlBersih.pathname + urlBersih.search + '#kes');
     if (!j) { beritahu('Pautan jemputan pasukan tidak sah.'); return false; }
     tetapanAwan = { ...tetapanAwan, url: j.url, kod: j.kod, ralat: '', tunggu: true };
     G.simpanTetapan(tetapanAwan);
@@ -158,6 +163,16 @@
     beritahu('Menyambung ke pelayan pasukan…');
     segerakSekarang(true);
     return true;
+  }
+
+  function barAwanBelumSambung() {
+    if (tetapanAwan.url && !tetapanAwan.ralat) return '';
+    if (tetapanAwan.url && tetapanAwan.ralat) {
+      return `<div class="hasil GEJALA amaran-awan"><div><b>Segerak pasukan terganggu</b><span>${e(tetapanAwan.ralat)}. Semak Kod Akses Pasukan atau sambungan internet supaya rekod dikongsi dengan petugas lain.</span></div>${butang('segerak', 'Baiki segerak', 'btn kecil')}</div>`;
+    }
+    const adaOperasi = S.kes.some(k => !k.contoh);
+    if (!adaOperasi) return '';
+    return `<div class="hasil MMR amaran-awan"><div><b>Peranti ini belum disambung ke Awan Pasukan</b><span>Kes ini hanya ada pada peranti ini buat masa ini. Sambung ke Awan Pasukan (atau buka Pautan Pasukan dari ketua pasukan) supaya ramai petugas boleh mengisi lokaliti ini serentak.</span></div>${butang('segerak', 'Sambung pasukan', 'btn kecil')}</div>`;
   }
 
   /* ---------- Serpihan paparan ---------- */
@@ -189,10 +204,10 @@
           <p><b>${rumah.length}${k.kawasan.every(berjulat) ? ' daripada ' + semua : ''} rumah</b> direkod. ${sakit ? `<b class="awas">${sakit} bergejala</b>` : 'Tiada yang bergejala'}${mmr ? `, ${mmr} kanak-kanak perlu MMR` : ''}.</p>` : '<p>ACD belum bermula.</p>'}</div>
         <button type="button" class="btn${rumah.length ? '' : ' utama'}" id="k-${e(k.id)}" data-a="buka-kes" data-id="${e(k.id)}">${rumah.length ? 'Buka ACD' : 'Mula ACD'}<span class="sr"> ${e(k.lokaliti)}</span></button></li>`;
     };
-    return `<div class="tajuk belah2"><div><h1>Kes measles didaftar</h1><p>ACD dibuka selepas kes dinotifikasi dan didaftar, untuk kes kanak-kanak dan dewasa.</p></div>${butang('kes-baru', 'Daftar kes', 'btn utama')}</div>
+    return `${barAwanBelumSambung()}<div class="tajuk belah2"><div><h1>Kes measles didaftar</h1><p>ACD dibuka selepas kes dinotifikasi dan didaftar, untuk kes kanak-kanak dan dewasa.</p></div>${butang('kes-baru', 'Daftar kes', 'btn utama')}</div>
       ${adaLatihan ? `<div class="hasil MMR latihan"><b>Mod latihan (data contoh rekaan)</b><span>Data latihan ini tidak dihantar ke segerak awan pasukan. Kosongkan sebelum memulakan operasi sebenar.</span></div>` : ''}
       ${S.kes.length ? `<ul class="kes">${S.kes.map(kad).join('')}</ul>` : '<p class="kosong">Belum ada kes. Daftar kes pertama untuk membuka ACD, atau gunakan Segerak pasukan di bawah untuk memuatkan kes yang sedang berjalan.</p>'}
-      <div class="bawah kiri2"><p class="muted">${tetapanAwan.url ? 'Segerak awan pasukan aktif (simpanan luar talian disokong).' : 'Simpanan luar talian aktif dalam pelayar ini.'}</p>${butang('segerak', tetapanAwan.url ? 'Tetapan segerak' : 'Segerak pasukan', 'teks')}${!S.kes.length || adaLatihan ? butang('contoh', 'Muatkan contoh latihan', 'teks') : ''}${S.kes.length ? butang('kosongkan', 'Kosongkan semua', 'teks') : ''}</div>`;
+      <div class="bawah kiri2"><p class="muted">${tetapanAwan.url ? 'Segerak awan pasukan aktif — ramai petugas boleh mengisi lokaliti yang sama serentak.' : 'Simpanan luar talian aktif dalam pelayar ini.'}</p>${butang('segerak', tetapanAwan.url ? 'Tetapan / Pautan pasukan' : 'Segerak pasukan', 'teks')}${!S.kes.length || adaLatihan ? butang('contoh', 'Muatkan contoh latihan', 'teks') : ''}${S.kes.length ? butang('kosongkan', 'Kosongkan semua', 'teks') : ''}</div>`;
   }
   const kepalaKes = k => `<div class="kepala-kes"><div class="bawah"><a href="#kes">Semua kes</a>${butang('kes-ubah', 'Kemas kini kes', 'teks')}</div>
     <h1>${e(k.lokaliti)}</h1><p>${e(k.no)}, ${B.JENIS[k.jenis].toLowerCase()}, didaftar ${tarikhRingkas(k.daftar)}</p></div>`;
@@ -203,7 +218,7 @@
     const auto = (siap, tajuk, nota, aksi, lagi = '') => `<li><span class="tik${siap ? ' siap' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg><span class="sr">${siap ? 'Sedia' : 'Belum sedia'}</span></span><div><h3>${tajuk}</h3><p>${nota}</p></div>${aksi}${lagi}</li>`;
     const manual = (kunci, tajuk, lagi = '') => `<li><input type="checkbox" id="s-${kunci}" data-senarai="${kunci}"${k.senarai[kunci] ? ' checked' : ''}><div><h3><label for="s-${kunci}">${tajuk}</label></h3>${lagi}</div></li>`;
     const jadual = n ? `<table><thead><tr><th scope="col">Jalan / lorong / blok</th><th scope="col">Rumah</th><th scope="col" class="n">Pasukan</th></tr></thead><tbody>${k.kawasan.map(w => `<tr><td>${e(w.jalan)}</td><td class="angka">${berjulat(w) ? w.dari + ' hingga ' + w.hingga : 'Ikut lawatan'}</td><td class="n">${w.pasukan}</td></tr>`).join('')}</tbody></table>` : '';
-    return `<div class="sempit"><h2>Checklist ACD: ${(n > 0) + !!t + 1 + Object.values(k.senarai).filter(Boolean).length} daripada 6 sedia</h2><ul class="semakan">
+    return `${barAwanBelumSambung()}<div class="sempit"><h2>Checklist ACD: ${(n > 0) + !!t + 1 + Object.values(k.senarai).filter(Boolean).length} daripada 6 sedia</h2><ul class="semakan">
       ${auto(n > 0, 'Pembahagian kawasan ACD / spot map', n ? `${n} jalan atau blok, ${pasukanSemua(k).length} pasukan.` : 'Bahagikan jalan atau blok dan nyatakan nombor pasukan.', butang('kawasan', n ? 'Ubah' : 'Bahagi kawasan', n ? 'teks' : 'btn kecil'), jadual)}
       ${auto(!!t, 'Kes definisi wabak dan klasifikasi kes', t ? `Gejala bermula ${tarikh(t[0], true)} hingga ${tarikh(t[1], true)}.` : 'Isi julat tarikh kes definisi.', '<a class="teks" href="#definisi">Lihat</a>')}
       ${auto(true, 'Linelisting ACD (Lampiran 2)', (orang ? orang + ' orang bergejala. ' : '') + 'Terisi sendiri daripada borang rumah.', butang('linelist', 'Lihat', 'teks'))}
@@ -664,7 +679,9 @@
     });
   }
   function simpanKawasan() {
-    const k = K(), baru = S.laci.nilai.kawasan.map(w => ({ ...w, jalan: bersih(w.jalan), pasukan: w.pasukan || 1 })), sebelum = klon({ kawasan: k.kawasan, rumah: k.rumah, padamRumah: k.padamRumah || {}, draf: k.draf, alamat: k.alamat, kemasKini: k.kemasKini });
+    const k = K(), t = G.capMasa();
+    const baru = S.laci.nilai.kawasan.map(w => ({ ...w, jalan: bersih(w.jalan), pasukan: w.pasukan || 1, kemasKini: t }));
+    const sebelum = klon({ kawasan: k.kawasan, padamKawasan: k.padamKawasan || {}, rumah: k.rumah, padamRumah: k.padamRumah || {}, draf: k.draf, alamat: k.alamat, kemasKini: k.kemasKini });
     for (const [i, w] of baru.entries()) {
       if (!w.jalan) return silap('Isi nama jalan, lorong atau blok, atau buang kad itu.', `f-kawasan-${i}-jalan`);
       if (baru.findIndex(z => z.jalan === w.jalan) !== i) return silap(`${w.jalan} disenaraikan dua kali.`, `f-kawasan-${i}-jalan`);
@@ -674,9 +691,13 @@
     }
     const hilang = k.kawasan.find(w => !baru.some(z => z.id === w.id) && Object.values(k.rumah).some(x => x.jalan === w.jalan));
     if (hilang) return silap(`${hilang.jalan} masih ada rumah yang direkod, jadi tidak boleh dibuang.`);
-    /* Jalan bertukar nama: rekod rumahnya ikut sama. Semua nama ditukar serentak, supaya dua jalan boleh bertukar nama sesama sendiri. */
-    const t = G.capMasa();
+    /* Jalan bertukar nama atau dibuang: tandakan jalan lama dalam padamKawasan supaya segerak serentak tidak menghidupkan jalan yang dibuang, sambil membenarkan petugas lain menambah jalan baharu */
     const nama = Object.fromEntries(sebelum.kawasan.map(w => [w.jalan, baru.find(z => z.id === w.id)?.jalan || w.jalan]));
+    const padamKawasan = { ...(k.padamKawasan || {}) };
+    for (const w of sebelum.kawasan) {
+      if (!baru.some(z => z.jalan === w.jalan)) padamKawasan[w.jalan] = t;
+    }
+    for (const w of baru) delete padamKawasan[w.jalan];
     const padamRumah = { ...(k.padamRumah || {}) };
     const alih = (o, rekodPadam) => Object.fromEntries(Object.entries(o).map(([kunci, x]) => {
       const jLama = pecah(kunci).jalan, no = pecah(kunci).no, j = nama[jLama] ?? jLama, kunciBaru = j + '|' + no;
@@ -685,13 +706,15 @@
     }));
     const rumahBaru = alih(k.rumah, true);
     for (const id of Object.keys(rumahBaru)) delete padamRumah[id];
-    Object.assign(k, { kawasan: baru, rumah: rumahBaru, padamRumah, draf: alih(k.draf, false), alamat: { ...k.alamat, jalan: nama[k.alamat.jalan] ?? k.alamat.jalan }, kemasKini: t });
+    Object.assign(k, { kawasan: baru, padamKawasan, rumah: rumahBaru, padamRumah, draf: alih(k.draf, false), alamat: { ...k.alamat, jalan: nama[k.alamat.jalan] ?? k.alamat.jalan }, kemasKini: t });
     tutupLaci(true); jadualSegerak();
     beritahu('Kawasan ACD disimpan.', 'Batal', () => {
       const tBatal = G.capMasa();
       for (const id of Object.keys(k.rumah)) if (!sebelum.rumah[id]) k.padamRumah[id] = tBatal;
+      for (const w of k.kawasan) if (!sebelum.kawasan.some(z => z.jalan === w.jalan)) k.padamKawasan[w.jalan] = tBatal;
       const pulihRumah = Object.fromEntries(Object.entries(sebelum.rumah).map(([id, x]) => [id, { ...x, kemasKini: tBatal }]));
-      Object.assign(k, sebelum, { rumah: pulihRumah, kemasKini: tBatal });
+      const pulihKawasan = sebelum.kawasan.map(w => ({ ...w, kemasKini: tBatal }));
+      Object.assign(k, sebelum, { kawasan: pulihKawasan, rumah: pulihRumah, kemasKini: tBatal });
       rekod(); jadualSegerak(); lukis();
     });
   }
@@ -934,7 +957,7 @@
   if (boleh) bukaLaci(l.jenis, l); else S.laci = null;
 
   if (tetapanAwan.url) segerakSekarang(false);
-  setInterval(() => { if (!document.hidden && tetapanAwan.url && navigator.onLine !== false) segerakSekarang(false); }, 25000);
+  setInterval(() => { if (!document.hidden && tetapanAwan.url && navigator.onLine !== false) segerakSekarang(false); }, 6000);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
