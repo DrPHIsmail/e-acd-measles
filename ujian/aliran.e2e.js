@@ -395,6 +395,41 @@ uji('PWA luar talian: manifest, ikon dan pekerja perkhidmatan aktif', async p =>
   });
   assert.deepEqual(info, { nama: 'e-ACD Measles', paparan: 'standalone', adaSvg: true, swAktif: true });
 }, { produksi: true });
+uji('ramai petugas buka link biasa yang sama: hanya masuk Kod Akses Pasukan dan terus isi lokaliti yang sama serentak', async (p, c) => {
+  const urlAwan = new URL('/segerak?bilik=uji-link-sama', p.url()).href;
+  /* Telefon PKP sudah mendaftar Taman Indah Fasa 1 sebelum masukkan kod pasukan, dan URL pelayan sudah tertanam */
+  await p.evaluate(u => localStorage.setItem('eacd-segerak-1', JSON.stringify({ url: u, kod: '', peranti: 'pkp-1' })), urlAwan);
+  await p.reload();
+  assert.equal(await p.locator('#kod-terus').count(), 1);
+  await p.click('#b-kes-baru'); await radio(p, 'f-jenis-DEWASA'); await p.fill('#f-no', '12458168'); await p.fill('#f-lokaliti', 'Taman Indah Fasa 1');
+  await p.fill('#f-alamat-jalan', 'Jalan Ketoyong'); await p.click('#simpan');
+  /* Dalam halaman Checklist juga muncul kotak Kod Akses Pasukan: PKP terus masukkan kod */
+  await p.fill('#kod-terus', 'MUALLIM-ACD'); await p.click('#b-masuk-pasukan');
+  await p.waitForSelector('.awan:not(.tunggu):not(.ralat)');
+  assert.equal(await p.locator('#kod-terus').count(), 0);
+
+  /* Petugas kedua (Fateen JM) membuka link biasa yang SAMA (tanpa #sambung=) pada peranti lain */
+  const c2 = await c.browser().newContext({ viewport: { width: 1280, height: 800 } });
+  await c2.addInitScript(u => localStorage.setItem('eacd-segerak-1', JSON.stringify({ url: u, kod: '', peranti: 'jm-2' })), urlAwan);
+  await c2.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  const p2 = await c2.newPage();
+  await p2.goto(p.url().split('#')[0]);
+  await p2.fill('#kod-terus', 'MUALLIM-ACD'); await p2.click('#b-masuk-pasukan');
+  await p2.waitForSelector('.kes li');
+  assert.match(await teks(p2, '.kes li:first-child'), /Taman Indah Fasa 1[\s\S]*12458168/);
+
+  /* Kedua-dua petugas mengisi Jalan Ketoyong dalam Taman Indah Fasa 1 serentak */
+  await ke(p, 'borang'); await p.click('#b-mula'); await p.fill('#f-no', '10'); await radio(p, 'f-status-BERJAYA'); await radio(p, 'f-adaGejala-tidak'); await p.fill('#f-dewasa', '2'); await p.click('#simpan');
+  await p2.click('.kes li:first-child .btn'); await ke(p2, 'borang'); await p2.click('[aria-label="Tambah rumah di Jalan Ketoyong"]'); await p2.fill('#f-no', '12'); await radio(p2, 'f-status-BERKUNCI'); await p2.click('#simpan');
+
+  await p.waitForSelector('.awan:not(.tunggu):not(.ralat)');
+  await p2.waitForSelector('.awan:not(.tunggu):not(.ralat)');
+  await p.click('#segerak'); await p.click('#b-segerak-kini'); await p.click('#tutup');
+  await p.waitForFunction(() => document.querySelector('.maju')?.innerText.includes('2 rumah'));
+  assert.equal(await teks(p, '.maju'), '2 rumah direkod');
+  assert.equal(await teks(p2, '.maju'), '2 rumah direkod');
+  await c2.close();
+}, { produksi: true });
 uji('salin baris: sedia ditampal, dan arahan menyebut baris tambahan', async (p, c) => {
   await c.grantPermissions(['clipboard-read', 'clipboard-write']); await kes(p); await p.click('#v-borang'); assert.match(await teks(p, '#isi'), /sel A5 Google Sheet, selepas anda menyisip 22 baris/);
   await p.click('#b-salin-jadual'); await p.waitForSelector('#toast div'); const t = await p.evaluate(() => navigator.clipboard.readText()); assert.match(t, /^1\t1\tJalan Contoh 1\tRahman \/ 012-555 0100\t2\t1\t1\t/); assert.equal(t.replace(/"[^"]*"/g, '').split('\n').length, 32);

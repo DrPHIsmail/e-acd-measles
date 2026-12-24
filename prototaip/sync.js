@@ -10,8 +10,10 @@
   'use strict';
 
   const KUNCI_TETAPAN = 'eacd-segerak-1';
-  /* Konfigurasi pelayan lalai pasukan (boleh ditetapkan terus supaya semua staf yang membuka URL terus tersambung) */
-  const KONFIG_LALAI = { url: '', kod: '' };
+  /* URL Web App Google Apps Script operasi pasukan: aktif secara automatik di domain produksi supaya semua petugas menggunakan pautan yang sama */
+  const HOS_TEMPATAN = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const URL_PRODUKSI = 'https://script.google.com/macros/s/AKfycbwEXSnz2x5v7HQpchBW7faNuuCq561aqR4MhHG2tJgzXyjRl26tRoBi6iOXVyAe3Y-V/exec';
+  const KONFIG_LALAI = { url: typeof location === 'undefined' || HOS_TEMPATAN ? '' : URL_PRODUKSI, kod: '' };
   let masaAkhir = 0;
 
   function capMasa(kini = Date.now()) {

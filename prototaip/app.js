@@ -93,22 +93,24 @@
   /* ---------- Segerak awan pasukan ---------- */
   function kemasButangAwan() {
     if (!butangAwan) return;
-    const sambung = !!tetapanAwan.url;
-    const ralat = sambung && !!tetapanAwan.ralat;
+    const adaUrl = !!tetapanAwan.url, perluKod = adaUrl && (!tetapanAwan.kod || tetapanAwan.kodRalat === 'AKSES');
+    const sambung = adaUrl && !!tetapanAwan.kod;
+    const ralat = adaUrl && (perluKod || !!tetapanAwan.ralat);
     const tunggu = sambung && (sedangSegerak || tetapanAwan.tunggu);
     butangAwan.className = 'awan' + (ralat ? ' ralat' : tunggu ? ' tunggu' : '');
-    const teks = !sambung ? 'Segerak' : sedangSegerak ? 'Menyegerak' : ralat ? 'Ralat' : tunggu ? 'Menunggu' : 'Awan';
-    const nota = !sambung ? 'Segerak pasukan: belum disambung'
+    const teks = !adaUrl ? 'Segerak' : perluKod ? 'Kod pasukan' : sedangSegerak ? 'Menyegerak' : ralat ? 'Ralat' : tunggu ? 'Menunggu' : 'Awan';
+    const nota = !adaUrl ? 'Segerak pasukan: belum disambung'
+      : perluKod ? 'Segerak pasukan: masukkan kod akses pasukan'
       : sedangSegerak ? 'Segerak pasukan: sedang menyegerak'
       : ralat ? 'Segerak pasukan: ' + tetapanAwan.ralat
       : tunggu ? 'Segerak pasukan: menunggu rangkaian'
       : 'Segerak pasukan: disambung';
     butangAwan.setAttribute('aria-label', nota);
-    butangAwan.innerHTML = `${IKON_AWAN}${sambung ? '<span class="titik" aria-hidden="true"></span>' : ''}<span class="label-awan">${e(teks)}</span>`;
+    butangAwan.innerHTML = `${IKON_AWAN}${adaUrl ? '<span class="titik" aria-hidden="true"></span>' : ''}<span class="label-awan">${e(teks)}</span>`;
   }
 
   function jadualSegerak(lewat = 250) {
-    if (!tetapanAwan.url) return;
+    if (!tetapanAwan.url || !tetapanAwan.kod) return;
     tetapanAwan.tunggu = true;
     G.simpanTetapan(tetapanAwan);
     kemasButangAwan();
@@ -117,23 +119,26 @@
   }
 
   async function segerakSekarang(maklum = false) {
-    if (!tetapanAwan.url) return;
+    if (!tetapanAwan.url || !tetapanAwan.kod) return;
     if (sedangSegerak) { perluSegerakLagi = true; return; }
     sedangSegerak = true;
     kemasButangAwan();
     try {
       const jawapan = await G.hantar(tetapanAwan, S, S.pegawai);
+      const laciSemasa = S.laci;
       S = G.gabungNegeri(S, jawapan.data);
-      tetapanAwan = { ...tetapanAwan, akhir: new Date().toISOString(), tunggu: false, ralat: '' };
+      if (laci.open && laciSemasa) S.laci = laciSemasa;
+      tetapanAwan = { ...tetapanAwan, akhir: new Date().toISOString(), tunggu: perluSegerakLagi, ralat: '', kodRalat: '' };
       G.simpanTetapan(tetapanAwan);
       rekod();
       if (!laci.open) lukis();
       else if (S.laci?.jenis === 'segerak') lukisLaci();
       if (maklum) beritahu('Data pasukan berjaya disegerakkan.');
     } catch (err) {
-      tetapanAwan = { ...tetapanAwan, tunggu: true, ralat: err?.message || 'Segerak gagal' };
+      tetapanAwan = { ...tetapanAwan, tunggu: true, ralat: err?.message || 'Segerak gagal', kodRalat: err?.kod || '' };
       G.simpanTetapan(tetapanAwan);
-      if (S.laci?.jenis === 'segerak') lukisLaci();
+      if (!laci.open) lukis();
+      else if (S.laci?.jenis === 'segerak') lukisLaci();
       if (maklum) beritahu(err?.kod === 'AKSES' ? 'Kod akses pasukan tidak sah.' : 'Disimpan dalam peranti. Segerak gagal: ' + (err?.message || 'tiada rangkaian'));
     } finally {
       sedangSegerak = false;
@@ -166,13 +171,21 @@
   }
 
   function barAwanBelumSambung() {
-    if (tetapanAwan.url && !tetapanAwan.ralat) return '';
+    if (tetapanAwan.url && tetapanAwan.kod && !tetapanAwan.ralat) return '';
+    if (tetapanAwan.url && (!tetapanAwan.kod || tetapanAwan.kodRalat === 'AKSES')) {
+      return `<form class="hasil ${tetapanAwan.kodRalat === 'AKSES' ? 'GEJALA' : 'MMR'} masuk-pasukan" data-masuk-pasukan novalidate>
+        <div><b>Masukkan Kod Akses Pasukan</b><span>Masukkan kod akses pasukan sekali sahaja pada peranti ini supaya semua petugas dapat melihat dan mengisi lokaliti yang sama serentak.</span>
+        ${tetapanAwan.ralat ? `<small class="silap">${e(tetapanAwan.ralat)}</small>` : ''}</div>
+        <div class="masuk-baris"><label class="sr" for="kod-terus">Kod akses pasukan</label>
+          <input id="kod-terus" type="password" autocomplete="off" maxlength="120" placeholder="Kod akses pasukan" value="${e(tetapanAwan.kod)}">
+          <button type="submit" class="btn utama kecil" id="b-masuk-pasukan">Sambung pasukan</button></div></form>`;
+    }
     if (tetapanAwan.url && tetapanAwan.ralat) {
-      return `<div class="hasil GEJALA amaran-awan"><div><b>Segerak pasukan terganggu</b><span>${e(tetapanAwan.ralat)}. Semak Kod Akses Pasukan atau sambungan internet supaya rekod dikongsi dengan petugas lain.</span></div>${butang('segerak', 'Baiki segerak', 'btn kecil')}</div>`;
+      return `<div class="hasil GEJALA amaran-awan"><div><b>Segerak pasukan terganggu</b><span>${e(tetapanAwan.ralat)}. Rekod kekal selamat pada peranti ini dan akan dihantar semula apabila talian pulih.</span></div>${butang('segerak-kini', 'Cuba lagi', 'btn kecil')}</div>`;
     }
     const adaOperasi = S.kes.some(k => !k.contoh);
     if (!adaOperasi) return '';
-    return `<div class="hasil MMR amaran-awan"><div><b>Peranti ini belum disambung ke Awan Pasukan</b><span>Kes ini hanya ada pada peranti ini buat masa ini. Sambung ke Awan Pasukan (atau buka Pautan Pasukan dari ketua pasukan) supaya ramai petugas boleh mengisi lokaliti ini serentak.</span></div>${butang('segerak', 'Sambung pasukan', 'btn kecil')}</div>`;
+    return `<div class="hasil MMR amaran-awan"><div><b>Peranti ini belum disambung ke Awan Pasukan</b><span>Kes ini hanya ada pada peranti ini buat masa ini. Sambung ke Awan Pasukan supaya ramai petugas boleh mengisi lokaliti ini serentak.</span></div>${butang('segerak', 'Sambung pasukan', 'btn kecil')}</div>`;
   }
 
   /* ---------- Serpihan paparan ---------- */
@@ -504,23 +517,26 @@
 
   /* ---------- Laci Segerak Pasukan ---------- */
   function badanSegerak(d) {
-    const sambung = !!tetapanAwan.url;
-    const kelasStatus = !sambung ? '' : tetapanAwan.ralat ? 'GEJALA' : tetapanAwan.tunggu ? 'MMR' : 'SIAP';
-    const tajukStatus = !sambung ? 'Belum disambung ke awan'
+    const adaUrl = !!tetapanAwan.url, perluKod = adaUrl && (!tetapanAwan.kod || tetapanAwan.kodRalat === 'AKSES'), sambung = adaUrl && !!tetapanAwan.kod;
+    const kelasStatus = !adaUrl ? '' : (perluKod || tetapanAwan.ralat) ? 'GEJALA' : tetapanAwan.tunggu ? 'MMR' : 'SIAP';
+    const tajukStatus = !adaUrl ? 'Belum disambung ke awan'
+      : perluKod ? 'Masukkan Kod Akses Pasukan'
       : sedangSegerak ? 'Sedang menyegerak…'
       : tetapanAwan.ralat ? 'Segerak tertangguh'
       : tetapanAwan.tunggu ? 'Menunggu penghantaran ke awan'
       : 'Disambung dan disegerak';
-    const butirStatus = !sambung ? 'Semua rekod disimpan secara luar talian pada peranti ini. Masukkan URL Web App pasukan untuk berkongsi peta rumah secara langsung antara beberapa telefon.'
+    const butirStatus = !adaUrl ? 'Semua rekod disimpan secara luar talian pada peranti ini. Masukkan URL Web App pasukan untuk berkongsi peta rumah secara langsung antara beberapa telefon.'
+      : perluKod ? 'Pelayan pasukan sudah sedia. Masukkan Kod Akses Pasukan di bawah untuk mula berkongsi lokaliti bersama petugas lain.'
       : tetapanAwan.ralat ? e(tetapanAwan.ralat) + '. Rekod kekal selamat pada peranti ini.'
       : tetapanAwan.akhir ? 'Kali terakhir disegerak: ' + masa(tetapanAwan.akhir) + '.'
       : 'Sedia untuk menyegerak.';
+    const medanUrl = input('url', 'URL Web App Google Apps Script', d.url, 'type="url" autocomplete="off" maxlength="400" placeholder="https://script.google.com/macros/s/.../exec"', 'URL /exec daripada deployment Google Apps Script PKD anda.');
     return `<div class="hasil ${kelasStatus}"><b>${tajukStatus}</b><span>${butirStatus}</span></div>
       ${sambung ? `<div class="bawah kiri2">${butang('segerak-kini', 'Segerak sekarang', 'btn kecil')}${butang('salin-jemputan', 'Salin pautan pasukan', 'btn kecil')}</div>` : ''}
-      <section><h3>Sambungan pelayan pasukan</h3>
-        ${input('url', 'URL Web App Google Apps Script', d.url, 'type="url" autocomplete="off" maxlength="400" placeholder="https://script.google.com/macros/s/.../exec"', 'URL /exec daripada deployment Google Apps Script PKD anda.')}
+      <section><h3>Akses pasukan</h3>
         ${input('kod', 'Kod akses pasukan', d.kod, 'type="password" autocomplete="off" maxlength="120"', 'Kata laluan kongsi pasukan supaya hanya petugas diberi kuasa boleh menyegerak.')}
-        ${sambung ? `<div>${butang('putus-segerak', 'Putuskan sambungan awan pada peranti ini', 'teks')}</div>` : ''}</section>
+        ${G.KONFIG_LALAI.url ? `<details class="lain"><summary>Tetapan URL pelayan (lanjutan)</summary>${medanUrl}</details>` : medanUrl}
+        ${sambung && !G.KONFIG_LALAI.url ? `<div>${butang('putus-segerak', 'Putuskan sambungan awan pada peranti ini', 'teks')}</div>` : ''}</section>
       <section><h3>Sandaran fail (tanpa rangkaian)</h3>
         <p class="muted">Jika kawasan lapangan tiada liputan langsung, anda boleh memuat turun fail sandaran JSON atau menggabungkan fail daripada telefon rakan sepasukan.</p>
         <div class="bawah kiri2">${butang('eksport-json', 'Muat turun sandaran (.json)', 'btn kecil')}${butang('import-json', 'Gabung fail sandaran', 'btn kecil')}</div>
@@ -949,6 +965,24 @@
     }
   });
 
+  isi.addEventListener('submit', ev => {
+    const borangMasuk = ev.target.closest('[data-masuk-pasukan]');
+    if (!borangMasuk) return;
+    ev.preventDefault();
+    const kod = String($('#kod-terus', borangMasuk)?.value || '').trim();
+    if (kod.length < 4) {
+      tetapanAwan = { ...tetapanAwan, kod, ralat: 'Kod akses pasukan sekurang-kurangnya 4 aksara.', kodRalat: 'AKSES' };
+      lukis();
+      $('#kod-terus')?.focus();
+      return;
+    }
+    tetapanAwan = { ...tetapanAwan, kod, ralat: '', kodRalat: '', tunggu: true };
+    G.simpanTetapan(tetapanAwan);
+    kemasButangAwan();
+    beritahu('Menyambung ke pelayan pasukan…');
+    segerakSekarang(true);
+  });
+
   /* ---------- Mula aplikasi & daftar pekerja perkhidmatan PWA ---------- */
   S = P.muat();
   semakHashJemputan();
@@ -956,8 +990,8 @@
   const l = S.laci, boleh = l && (l.jenis === 'pegawai' || l.jenis === 'kes' || l.jenis === 'segerak' || (K() && (l.jenis !== 'surat' || orangSurat())));
   if (boleh) bukaLaci(l.jenis, l); else S.laci = null;
 
-  if (tetapanAwan.url) segerakSekarang(false);
-  setInterval(() => { if (!document.hidden && tetapanAwan.url && navigator.onLine !== false) segerakSekarang(false); }, 6000);
+  if (tetapanAwan.url && tetapanAwan.kod) segerakSekarang(false);
+  setInterval(() => { if (!document.hidden && tetapanAwan.url && tetapanAwan.kod && navigator.onLine !== false) segerakSekarang(false); }, 6000);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
